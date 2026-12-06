@@ -1,0 +1,439 @@
+WAZUH SOC LAB Step-by-Step Project Implementation Guide
+==========================================
+
+PROJECT OVERVIEW
+
+Project title: Wazuh-Based Security Monitoring, Intrusion Detection and
+Automated Response Lab
+
+Objective: Build a home SOC lab using Wazuh to monitor Windows and
+Ubuntu endpoints, detect suspicious activity, identify vulnerabilities,
+collect network intrusion alerts, monitor privileged command execution,
+respond to SSH brute-force attempts, and identify suspicious files
+through VirusTotal integration.
+
+Security use cases implemented: 1. File Integrity Monitoring (FIM) 2.
+Network Intrusion Detection using Suricata IDS 3. Vulnerability
+Detection 4. Monitoring Privileged Command Execution using Auditd 5. SSH
+Brute-Force Detection and Active Response 6. Malicious-File Detection
+using VirusTotal Integration
+
+1. LAB ENVIRONMENT AND ARCHITECTURE
+
+Tools and systems: - Wazuh: SIEM/XDR platform used to collect, analyze
+and display security events. - Wazuh Manager, Indexer and Dashboard:
+Installed using the Wazuh VirtualBox OVA. - Ubuntu Linux: Monitored
+endpoint and Suricata/Auditd test machine. - Windows host: Monitored
+endpoint. - Kali Linux: Testing machine used to generate controlled
+security events. - VirtualBox: Virtualization platform.
+
+Lab arrangement: - Wazuh server runs as a VirtualBox virtual machine. -
+Ubuntu and Kali Linux run as VirtualBox virtual machines. - Windows is
+monitored as the host machine. - Wazuh agents are installed and
+connected on Ubuntu and Windows. - Kali Linux is used to perform
+controlled tests against Ubuntu and Windows. - Events generated on the
+monitored endpoints are sent to the Wazuh Manager for analysis in the
+Dashboard.
+
+Initial setup: 1. Import the Wazuh OVA into VirtualBox. 2. Start the
+Wazuh virtual machine. 3. Connect to the Wazuh server through SSH. 4.
+Start or verify the Wazuh Manager, Indexer and Dashboard services. 5.
+Install and configure the Wazuh Agent on Ubuntu. 6. Install and
+configure the Wazuh Agent on Windows. 7. Register both agents with the
+Wazuh Manager. 8. Open the Wazuh Dashboard and confirm that both agents
+are connected.
+
+Note: Use the actual IP addresses and interface names from your own lab.
+They may differ from the example values in this guide.
+
+2. FILE INTEGRITY MONITORING (FIM)
+
+Purpose: Monitor the /root directory on the Ubuntu endpoint and detect
+when files are created, modified or deleted.
+
+Configuration: 1. On the Ubuntu endpoint, open the Wazuh Agent
+configuration file: sudo nano /var/ossec/etc/ossec.conf
+
+2.  Locate the section and configure the directory to be monitored. Add
+    the following entry inside the appropriate section:
+
+    /root
+
+3.  Save the configuration file.
+
+4.  Restart the Wazuh Agent: sudo systemctl restart wazuh-agent
+
+5.  On the Wazuh Manager, verify that File Integrity Monitoring is
+    enabled in its Wazuh configuration. The setting should be enabled
+    rather than disabled.
+
+6.  Restart the Wazuh Manager if its configuration was changed: sudo
+    systemctl restart wazuh-manager
+
+Testing: 1. Log in to the Ubuntu endpoint. 2. Create a test file inside
+/root: sudo touch /root/sample.txt 3. Modify the file: sudo sh -c ‘echo
+“FIM test” >> /root/sample.txt’ 4. Delete the file: sudo rm
+/root/sample.txt 5. Open the Wazuh Dashboard and review the File
+Integrity Monitoring events.
+
+Observed result: - Wazuh detected the newly created file. - The event
+showed rule ID 554, indicating that a file was added to the monitored
+system. - File creation, modification and deletion can be reviewed
+through the FIM events.
+
+Evidence to capture: - FIM configuration on the Ubuntu agent. - FIM
+section in the Wazuh Dashboard. - Terminal showing the test file
+creation/modification/deletion. - Wazuh alert showing the file-added
+event and rule ID 554.
+
+3. NETWORK INTRUSION DETECTION USING SURICATA IDS
+
+Purpose: Use Suricata on the Ubuntu endpoint to inspect network traffic
+and generate alerts for suspicious network activity. Forward Suricata
+events to Wazuh for centralized monitoring.
+
+A. Install Suricata 1. Add the Suricata stable repository: sudo
+add-apt-repository ppa:oisf/suricata-stable
+
+2.  Update package information: sudo apt-get update
+
+3.  Install Suricata: sudo apt-get install suricata -y
+
+B. Download and install Emerging Threats rules 1. Move to the temporary
+directory: cd /tmp/
+
+2.  Download the ruleset: curl -LO
+    https://rules.emergingthreats.net/open/suricata-6.0.8/emerging.rules.tar.gz
+
+3.  Extract the archive and copy the rules: sudo tar -xvzf
+    emerging.rules.tar.gz sudo mv rules/*.rules /etc/suricata/rules/
+
+4.  Set permissions: sudo chmod 640 /etc/suricata/rules/*.rules
+
+C. Configure Suricata 1. Open the configuration file: sudo nano
+/etc/suricata/suricata.yaml
+
+2.  Configure the network variables using the actual Ubuntu endpoint
+    IP/subnet: HOME_NET: “” EXTERNAL_NET: “any”
+
+3.  Configure the rules directory: default-rule-path:
+    /etc/suricata/rules
+
+4.  Ensure the rules are loaded: rule-files:
+
+    -   “*.rules”
+
+5.  Enable statistics as required: stats: enabled: yes
+
+6.  Configure packet capture on the correct network interface. The
+    original lab notes used eth0: af-packet:
+
+    -   interface: eth0
+
+    IMPORTANT: Check the actual interface name on Ubuntu before using
+    this value. For example, the interface may be named enp0s3 rather
+    than eth0. Use the interface that carries the lab traffic.
+
+7.  Save the file and restart Suricata: sudo systemctl restart suricata
+
+D. Forward Suricata events to Wazuh 1. Open the Wazuh Agent
+configuration on Ubuntu: sudo nano /var/ossec/etc/ossec.conf
+
+2.  Add the following localfile configuration: json
+    /var/log/suricata/eve.json
+
+3.  Save the file and restart the Wazuh Agent: sudo systemctl restart
+    wazuh-agent
+
+E. Testing 1. Start Kali Linux. 2. From Kali, perform a controlled Nmap
+scan against the Ubuntu endpoint. Replace the example target with the
+actual Ubuntu IP: nmap -sV
+
+3.  Open the Wazuh Dashboard and search for the Suricata alerts
+    collected from: /var/log/suricata/eve.json
+
+Observed results: - Alert signature: ET SCAN Suspicious inbound to MSSQL
+port 1433 - Alert description: Suricata: Alert - ET SCAN Potential VNC
+Scan 5800-5820 - Example Wazuh rule ID: 86601 - The event source was
+/var/log/suricata/eve.json.
+
+Evidence to capture: - Suricata configuration. - Emerging Threats rules
+directory/configuration. - Nmap scan from Kali. - Suricata alerts in the
+Wazuh Dashboard. - Alert details showing the signature, source and
+destination information.
+
+4. VULNERABILITY DETECTION
+
+Purpose: Enable Wazuh Vulnerability Detection so that endpoint
+software/package information can be evaluated against known
+vulnerabilities and associated CVEs.
+
+Configuration: 1. Open the Wazuh Manager configuration file: sudo nano
+/var/ossec/etc/ossec.conf
+
+2.  Enable the vulnerability-detection section: yes yes 60m
+
+3.  Save the configuration.
+
+4.  Restart the Wazuh Manager: sudo systemctl restart wazuh-manager
+
+Testing and analysis: 1. Allow Wazuh to collect endpoint inventory and
+process vulnerability information. 2. Open the Vulnerability Detection
+section in the Wazuh Dashboard. 3. Review the detected vulnerabilities.
+4. Examine the associated CVE identifiers, affected package/software,
+severity and endpoint.
+
+Observed result: Wazuh evaluated the endpoint inventory and mapped
+affected software/packages to known CVE records. The results were
+reviewed in the Dashboard.
+
+Evidence to capture: - Vulnerability Detection configuration. -
+Vulnerability Dashboard. - An example finding showing the affected
+package, CVE ID and severity.
+
+Note: The project notes describe the vulnerability scan and CVE mapping,
+but do not list a specific CVE or affected package. Add a screenshot of
+an actual finding to demonstrate the result.
+
+5. MONITORING PRIVILEGED COMMAND EXECUTION USING AUDITD
+
+Purpose: Use Linux Auditd to record security-relevant command execution
+events, particularly commands executed with root privileges. Forward the
+audit logs to Wazuh for analysis.
+
+A. Install and start Auditd 1. Install Auditd and its plugins: sudo apt
+install auditd audispd-plugins -y
+
+2.  Enable Auditd at startup: sudo systemctl enable auditd
+
+3.  Start Auditd: sudo systemctl start auditd
+
+4.  Verify its status: sudo systemctl status auditd
+
+B. Configure Auditd rules 1. Open the audit rules file: sudo nano
+/etc/audit/audit.rules
+
+2.  The original lab notes used the following rules to monitor execve
+    activity for processes with effective user ID 0 (root):
+
+    -a exit, always -F euid=0 arch=b64 execve -k audit-wazuh-c -a exit,
+    always -F euid=0 arch=b32 execve -k audit-wazuh-c
+
+3.  Apply/reload the rules: sudo auditctl -R /etc/audit/audit.rules
+
+IMPORTANT CONFIGURATION CHECK: The rule syntax above is reproduced from
+the project notes. Before reusing it on another system, validate it
+against the installed Auditd version. A commonly used audit rule form
+is: -a always,exit -F arch=b64 -S execve -F euid=0 -k audit-wazuh-c -a
+always,exit -F arch=b32 -S execve -F euid=0 -k audit-wazuh-c
+
+C. Forward Auditd logs to Wazuh 1. Open the Wazuh Agent configuration:
+sudo nano /var/ossec/etc/ossec.conf
+
+2.  Add: audit /var/log/audit/audit.log
+
+3.  Save and restart the Wazuh Agent: sudo systemctl restart wazuh-agent
+
+D. Testing 1. Execute a command with root privileges on Ubuntu. The
+original test used: sudo netstat -tulnp
+
+2.  Open the Wazuh Dashboard.
+3.  Search for the Auditd event and inspect the command/process details.
+
+Observed result: Wazuh collected and displayed the Auditd event
+generated by the privileged command execution.
+
+Evidence to capture: - Auditd installation/service status. - Audit
+rules. - Wazuh Agent audit-log collection configuration. - Terminal
+showing the privileged command. - Corresponding Wazuh event.
+
+6. SSH BRUTE-FORCE DETECTION AND ACTIVE RESPONSE
+
+Purpose: Detect repeated SSH authentication failures and use Wazuh
+Active Response to block the source IP address for a configured period.
+
+A. Configure Active Response on the Wazuh Manager 1. Open the Manager
+configuration: sudo nano /var/ossec/etc/ossec.conf
+
+2.  Confirm that the firewall-drop command is configured. The project
+    notes show: firewall-drop firewall-drop yes
+
+3.  Add the Active Response configuration: firewall-drop local 5763 180
+
+4.  This configuration is intended to run firewall-drop locally when
+    rule ID 5763 triggers, blocking the source IP for 180 seconds.
+
+B. Brute-force detection rule The project used rule ID 5763. Its key
+conditions were: - Rule level: 10 - Frequency: 8 - Timeframe: 120
+seconds - Matched rule: 5760 - Same source IP required - MITRE ATT&CK
+technique: T1110 (Brute Force)
+
+The rule description was: sshd: brute force trying to get access to the
+system. Authentication failed.
+
+The rule is intended to identify repeated SSH authentication failures
+from the same source IP within the configured time window.
+
+C. Verify the firewall-drop response script The project notes identify
+the script at: /var/ossec/active-response/bin/firewall-drop
+
+Confirm that the script exists and that the Wazuh Active Response
+configuration references the correct command.
+
+D. Restart the Wazuh Manager After editing the Manager configuration:
+sudo systemctl restart wazuh-manager
+
+E. Testing from Kali Linux 1. Use a controlled test account and a test
+password list in the isolated lab. 2. Run Hydra against the Ubuntu SSH
+service. The original notes used: hydra -l root -P password.txt -t 4
+ssh://
+
+3.  Review the failed SSH authentication events in the Wazuh Dashboard.
+4.  Check whether rule ID 5760 events accumulate and whether the
+    brute-force rule 5763 triggers.
+5.  Verify that Active Response executes and that the source IP is
+    blocked.
+6.  After the configured timeout, verify that the temporary block is
+    removed if the response script is configured to reverse it.
+
+Observed result: - Wazuh detected repeated SSH authentication
+failures. - The project notes report that the attacker’s IP address was
+blocked through Active Response. - Rule 5760 events and the brute-force
+detection rule were reviewed.
+
+Evidence to capture: - Active Response configuration. - firewall-drop
+script. - Hydra test from Kali. - SSH authentication failure alerts. -
+Rule 5760/5763 alert details. - Evidence that the source IP was actually
+blocked (for example, Active Response logs and a connectivity test).
+
+Important: A brute-force alert alone does not prove that blocking
+succeeded. Include separate evidence of the Active Response execution
+and the blocked source IP.
+
+7. MALICIOUS-FILE DETECTION USING VIRUSTOTAL INTEGRATION
+
+Purpose: Integrate Wazuh with VirusTotal so that file events from the
+monitored directory can be submitted for reputation checking. Use the
+EICAR anti-malware test file to validate the workflow safely.
+
+A. Configure file monitoring and custom rules 1. Confirm that FIM is
+monitoring /root. 2. The project notes identify Wazuh FIM rule IDs 550
+and 554 as the events used to identify file changes and file additions.
+3. In the Wazuh Manager local rules file, add custom rules similar to
+the following:
+
+550 /root File modified in /root directory
+
+554 /root File added in /root directory
+
+4.  Save the custom rules and validate/reload the Wazuh configuration as
+    required.
+
+B. Configure VirusTotal integration 1. Sign in to VirusTotal and obtain
+an API key from your own account. 2. Open the Wazuh Manager
+configuration: sudo nano /var/ossec/etc/ossec.conf
+
+3.  Add an integration block. Do not put an API key directly in a public
+    repository: virustotal YOUR_VIRUSTOTAL_API_KEY
+    YOUR_MATCHING_RULE_IDS json
+
+4.  IMPORTANT RULE-ID CHECK: The project notes show custom rules 10200
+    and 10201, but the integration entry in the notes refers to 100200
+    and 100201. These values do not match. Make sure the rule_id values
+    in the integration refer to the actual custom rule IDs that you
+    configured. Confirm the exact VirusTotal integration requirements
+    for your installed Wazuh version.
+
+5.  Save the configuration and restart the Wazuh Manager: sudo systemctl
+    restart wazuh-manager
+
+C. Test with the EICAR test file 1. EICAR is a standard anti-malware
+test file designed to test security products without using a real
+malicious program. 2. Obtain the test file only from the official EICAR
+website: https://www.eicar.org/download-anti-malware-testfile/ 3. Place
+the test file in the monitored /root directory. 4. Wait for FIM to
+detect the file event and for the VirusTotal integration to process it.
+5. Open the Wazuh Dashboard and inspect the VirusTotal alert.
+
+Observed result: - Wazuh detected the EICAR test file at:
+/root/eicar.com - The alert included VirusTotal information. - The event
+contained a VirusTotal permalink that could be opened to review the
+analysis result. - The project notes report successful detection of the
+test file.
+
+Evidence to capture: - FIM custom rules. - VirusTotal integration
+configuration with the API key fully hidden. - EICAR test file
+download/source. - EICAR file in the monitored directory. - Wazuh
+VirusTotal alert showing the file path. - VirusTotal analysis
+result/permalink.
+
+CRITICAL API-KEY SECURITY: An API key was included in the original
+project notes/screenshots. Treat that key as exposed. Revoke it and
+generate a new one before further use. Never publish the old or new key
+in GitHub, README files, screenshots, terminal history or configuration
+examples. Replace it with a placeholder such as YOUR_VIRUSTOTAL_API_KEY,
+and redact it from screenshots before uploading.
+
+8. PROJECT VALIDATION CHECKLIST
+
+[ ] Wazuh Manager, Indexer and Dashboard are running. [ ] Ubuntu Wazuh
+Agent is connected. [ ] Windows Wazuh Agent is connected. [ ] FIM
+detects file creation, modification and deletion in /root. [ ] Suricata
+is running and monitoring the correct network interface. [ ] Suricata
+eve.json events are being collected by the Wazuh Agent. [ ] Nmap test
+activity generates Suricata/Wazuh alerts. [ ] Vulnerability Detection is
+enabled and actual CVE findings are visible. [ ] Auditd records
+privileged command execution. [ ] Wazuh receives Auditd events. [ ] SSH
+brute-force activity triggers the intended detection rule. [ ] Active
+Response execution and IP blocking are independently verified. [ ]
+VirusTotal integration processes the EICAR test event. [ ] No API keys,
+passwords or sensitive tokens are present in the repository.
+
+9. RECOMMENDED GITHUB PROJECT STRUCTURE
+
+Wazuh-SOC-Lab/ | |– README.md | |– Architecture/ | |–
+Project-Architecture.png | |– screenshots/ | |– 01-Lab-Setup/ | |–
+02-File-Integrity-Monitoring/ | |– 03-Suricata-IDS/ | |–
+04-Vulnerability-Detection/ | |– 05-Auditd-Monitoring/ | |–
+06-Brute-Force-Detection/ | |– 07-VirusTotal-Integration/ | |–
+configuration/ | |– wazuh-agent-ossec.conf.example | |–
+suricata.yaml.example | |– audit.rules.example | |–
+local_rules.xml.example | |– docs/ | |– Implementation-Guide.txt | |–
+LICENSE |– .gitignore
+
+Before publishing: - Remove API keys and credentials from every file and
+screenshot. - Replace real IP addresses if you do not want to disclose
+your lab network. - Do not upload private keys, passwords, tokens or
+sensitive configuration. - Use example configuration files with
+placeholders. - Only include screenshots that genuinely demonstrate the
+described result.
+
+10. SUMMARY OF PROJECT OUTCOMES
+
+This lab demonstrates a small SOC monitoring workflow using Wazuh:
+
+-   Endpoint monitoring: Ubuntu and Windows agents report security
+    events to Wazuh.
+-   File monitoring: FIM identifies changes in the monitored /root
+    directory.
+-   Network monitoring: Suricata inspects traffic and forwards IDS
+    alerts to Wazuh.
+-   Vulnerability management: Wazuh maps endpoint software inventory to
+    known CVEs.
+-   Command auditing: Auditd records privileged command execution and
+    forwards events.
+-   Incident response: Wazuh detects repeated SSH authentication
+    failures and can trigger firewall-drop Active Response.
+-   File reputation: VirusTotal integration checks files detected by
+    FIM, validated with the EICAR test file.
+
+The project provides practical experience with endpoint monitoring, log
+collection, detection engineering, vulnerability visibility, network
+intrusion detection and automated response in a controlled virtual lab.
+
+SAFETY AND SCOPE
+
+All scans, brute-force simulations and test-file activities described in
+this guide must be performed only against systems that you own or are
+explicitly authorized to test. Keep the lab isolated and use test
+accounts and test data.
