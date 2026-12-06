@@ -485,22 +485,12 @@ Wazuh-SOC-Lab/
 │   ├── Project_Implementation.png
 │   └── Wazuh-architecture.png
 │
-├── configuration/
-│   ├── ubuntu-agent-ossec.conf.example
-│   ├── manager-vulnerability-detection.example.xml
-│   ├── audit-wazuh.rules.example
-│   ├── active-response.example.xml
-│   ├── virustotal-integration.example.xml
-│   └── local-rules.example.xml
-│
-├── documentation/
-│   └── testing-and-validation.md
-│
+├── Wazuh_SOC_Lab_Implementation_Guide.txt
 ├── screenshots/
-│   └── README.md
-│
-├── .gitignore
-└── LICENSE
+│   └── 01-VirtualBox-Lab-Environment
+|   └── 02-SSH-Connection-to-Wazuh-Server
+|   └── 03-Starting-Wazuh-Services
+|   └──  ....
 ```
 
 ---
